@@ -1,0 +1,29 @@
+name: Image
+
+# The other CI jobs install gems on GitHub's runner, which has system libraries the
+# production image doesn't. A gem can pass there and still fail to compile in the image.
+# This is a separate workflow because path filters can't be set on a single job, and
+# building the image on every PR would be slow for changes that can't break it.
+on:
+  pull_request:
+    paths:
+      - Gemfile
+      - Gemfile.lock
+      - .ruby-version
+      - Dockerfile
+      - .dockerignore
+      - .github/workflows/image.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build_image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Build the production image
+        run: docker build .

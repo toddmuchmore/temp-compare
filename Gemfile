@@ -29,9 +29,6 @@ gem "solid_cable"
 # Reduces boot times through caching; required in config/boot.rb
 gem "bootsnap", require: false
 
-# Deploy this application anywhere as a Docker container [https://kamal-deploy.org]
-gem "kamal", require: false
-
 # Add HTTP asset caching/compression and X-Sendfile acceleration to Puma [https://github.com/basecamp/thruster/]
 gem "thruster", require: false
 
@@ -50,6 +47,11 @@ group :development, :test do
 end
 
 group :development do
+  # Deploy this application anywhere as a Docker container [https://kamal-deploy.org]
+  # Not in the default group: the production image would then install it too, and its
+  # net-ssh dependency needs OpenSSL headers the image does not have.
+  gem "kamal", require: false
+
   # Use console on exceptions pages [https://github.com/rails/web-console]
   gem "web-console"
 end
