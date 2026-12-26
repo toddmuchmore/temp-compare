@@ -5,6 +5,18 @@ updates:
   schedule:
     interval: daily
   open-pull-requests-limit: 10
+  # Not one PR per gem: bundler-audit scans the whole lockfile, so when two gems are
+  # flagged at once, a PR fixing only one of them can never pass CI. Majors stay
+  # separate because bin/dependabot-merge leaves them for manual review.
+  groups:
+    minor-and-patch:
+      applies-to: version-updates
+      patterns: ["*"]
+      update-types: [minor, patch]
+    security-minor-and-patch:
+      applies-to: security-updates
+      patterns: ["*"]
+      update-types: [minor, patch]
 - package-ecosystem: github-actions
   directory: "/"
   schedule:
