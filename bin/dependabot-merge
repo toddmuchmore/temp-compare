@@ -51,15 +51,33 @@ fi
 # commit-message prefix: "Bump X from 1.2.3 to 1.2.4" and
 # "Build(deps-dev): Bump X from 4.48.0 to 4.49.0". Matching on "Bump ... from
 # ... to ..." without anchoring handles both, and bare majors ("from 6 to 7").
+#
+# Grouped PRs ("Bump the minor-and-patch group with 5 updates") carry no versions
+# in the title, so those come from the "Updates `X` from A to B" lines in the
+# commit message. Not from the group's name, which is a promise made in another
+# file, and not from the message's `update-type` metadata, which Dependabot often
+# omits for indirect gems -- the ones most security updates touch.
 major_bump() {
-  local title="$1" from to
-  [[ "$title" =~ [Bb]ump[[:space:]].+[[:space:]]from[[:space:]]v?([0-9][^[:space:]]*)[[:space:]]to[[:space:]]v?([0-9][^[:space:]]*) ]] || {
-    # An unparseable title is not a licence to merge blind.
-    return 0
-  }
-  from="${BASH_REMATCH[1]%%.*}"
-  to="${BASH_REMATCH[2]%%.*}"
-  [ "$from" != "$to" ]
+  local title="$1" message="$2" from to updates update
+  local versions='[[:space:]]from[[:space:]]v?([0-9][^[:space:]]*)[[:space:]]to[[:space:]]v?([0-9][^[:space:]]*)'
+
+  if [[ "$title" =~ [Bb]ump[[:space:]].+$versions ]]; then
+    updates="$title"
+  else
+    updates=$(grep -E '^Updates `[^`]+` from ' <<<"$message") || return 0
+    # A gem listed in the metadata without a version line is one we cannot vouch for.
+    [ "$(grep -c '' <<<"$updates")" -eq "$(grep -c '^- dependency-name:' <<<"$message")" ] || return 0
+  fi
+
+  while IFS= read -r update; do
+    # Unparseable versions are not a licence to merge blind.
+    [[ "$update" =~ $versions ]] || return 0
+    from="${BASH_REMATCH[1]%%.*}"
+    to="${BASH_REMATCH[2]%%.*}"
+    [ "$from" = "$to" ] || return 0
+  done <<<"$updates"
+
+  return 1
 }
 
 checks_green() {
@@ -119,12 +137,13 @@ while IFS= read -r pr; do
   [ -z "$pr" ] && continue
 
   data=$(gh pr view "$pr" --repo "$REPO" \
-    --json title,mergeable,statusCheckRollup)
+    --json title,mergeable,statusCheckRollup,commits)
   title=$(jq -r '.title' <<<"$data")
+  message=$(jq -r '.commits[].messageBody' <<<"$data")
   mergeable=$(jq -r '.mergeable' <<<"$data")
   rollup=$(jq '.statusCheckRollup' <<<"$data")
 
-  if major_bump "$title"; then
+  if major_bump "$title" "$message"; then
     log "SKIP  #$pr  major version bump -- $title"
     notify_major "$pr"
     skipped=$((skipped + 1))
